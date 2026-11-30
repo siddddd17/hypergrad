@@ -9,6 +9,8 @@ import numbers
 
 import numpy as np
 
+from . import runtime
+
 
 class Tensor:
     def __init__(self, data, _children=(), _op="", label=""):
@@ -494,7 +496,7 @@ class Tensor:
         """
         other = other if isinstance(other, Tensor) else Tensor(other)
 
-        out = Tensor(np.matmul(self.data, other.data), (self, other), "@")
+        out = Tensor(runtime.matmul(self.data, other.data), (self, other), "@")
 
         def _backward():
             if self.grad is None:
@@ -508,8 +510,8 @@ class Tensor:
             self_T = np.swapaxes(self.data, -1, -2)
 
             # Calculate raw gradients.
-            grad_a = np.matmul(out.grad, other_T)
-            grad_b = np.matmul(self_T, out.grad)
+            grad_a = runtime.matmul(out.grad, other_T)
+            grad_b = runtime.matmul(self_T, out.grad)
 
             # Reverse batch broadcasting.
             grad_a = Tensor.unbroadcast(grad_a, self.data.shape)
