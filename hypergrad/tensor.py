@@ -577,7 +577,7 @@ class Tensor:
                 raise RuntimeError("grad must be specified for non-scalar tensors")
             self.grad = np.ones_like(self.data)
         else:
-            gradient = np.asarray(gradient, dtype=np.float32)
+            gradient = np.asarray(gradient, dtype=self.data.dtype)
 
             # Validate exact shape compatibility
             if gradient.shape != self.data.shape:

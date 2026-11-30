@@ -13,6 +13,7 @@ jobs:
     name: Python ${{ matrix.python-version }}
 
     runs-on: ubuntu-latest
+    env: PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
 
     strategy:
       fail-fast: false
