@@ -18,6 +18,18 @@ _BACKENDS: dict[str, MatmulBackend] = {
     "numpy": _NUMPY_BACKEND,
 }
 
+# Optional native backend registration
+
+_CPP_BACKEND_IMPORT_ERROR = None
+
+try:
+    from .backends.cpp_backend import CppBackend
+except ImportError as exec:
+    _CPP_BACKEND_IMPORT_ERROR = exec
+else:
+    _BACKENDS["cpp"] = CppBackend()
+
+
 # --------------------------------------------------
 # ACTIVE BACKEND
 # --------------------------------------------------
@@ -73,6 +85,11 @@ def get_backend(name: Optional[str] = None) -> MatmulBackend:
         return _BACKENDS[backend_name]
 
     except KeyError as error:
+        if backend_name == "cpp" and _CPP_BACKEND_IMPORT_ERROR is None:
+            raise RuntimeError(
+                "C++ backned unavailableBuild the native extension first"
+            ) from _CPP_BACKEND_IMPORT_ERROR
+
         raise ValueError(
             f"Unknown backend '{backend_name}'. "
             f"Available backends: {available_backends()}"

@@ -18,6 +18,10 @@ dev = [
     "ruff>=0.6"
 ]
 
+native = [
+    "pybind11>=2.12"
+]
+
 [tool.ruff]
 line-length = 88
 target-version = "py39"
