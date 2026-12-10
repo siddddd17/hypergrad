@@ -29,6 +29,16 @@ except ImportError as exec:
 else:
     _BACKENDS["cpp"] = CppBackend()
 
+# Optional cache blocked backend registration
+
+_CPP_BLOCKED_IMPORT_ERROR = None
+
+try:
+    from .backends.cpp_blocked_backend import CppBlockedBackend
+except ImportError as exc:
+    _CPP_BLOCKED_IMPORT_ERROR = exc
+else:
+    _BACKENDS["cpp_blocked"] = CppBlockedBackend(block_size=64)
 
 # --------------------------------------------------
 # ACTIVE BACKEND

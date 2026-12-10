@@ -269,3 +269,48 @@ def test_inputs_are_not_modified():
 
     np.testing.assert_array_equal(a, a_original)
     np.testing.assert_array_equal(b, b_original)
+
+
+# ===================================================
+# BLOCKED MATMUL
+# ==================================================
+@pytest.mark.parametrize(
+    "shape",
+    [
+        (1, 1, 1),
+        (3, 5, 2),
+        (16, 16, 16),
+        (31, 33, 29),
+        (64, 65, 63),
+        (128, 96, 80),
+        (0, 3, 4),
+        (3, 0, 4),
+        (3, 4, 0),
+    ],
+)
+@pytest.mark.parametrize("block_size", [1, 2, 7, 16, 32, 64])
+def test_blocked_matmul_matches_numpy(shape, block_size):
+    m, k, n = shape
+    rng = np.random.default_rng(2026)
+
+    a = rng.standard_normal((m, k))
+    b = rng.standard_normal((k, n))
+
+    expected = np.matmul(a, b)
+    actual = native.matmul_blocked(a, b, block_size)
+
+    np.testing.assert_allclose(
+        actual,
+        expected,
+        rtol=1e-9,
+        atol=1e-9,
+    )
+
+
+@pytest.mark.parametrize("block_size", [0, -1])
+def test_blocked_matmul_rejects_invalid_block_size(block_size):
+    a = np.ones((4, 4), dtype=np.float64)
+    b = np.ones((4, 4), dtype=np.float64)
+
+    with pytest.raises(ValueError, match="block_size must be positive"):
+        native.matmul_blocked(a, b, block_size)

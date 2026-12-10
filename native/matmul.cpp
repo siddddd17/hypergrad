@@ -57,7 +57,6 @@ py::array_t<double> matmul(const py::array &a, const py::array &b) {
     throw py::value_error("Incompatible matrix dimensions");
   }
 
-  // Allocate output matrix.
   py::array_t<double> output({M, N});
 
   auto a_buffer = a.request();
@@ -70,7 +69,6 @@ py::array_t<double> matmul(const py::array &a, const py::array &b) {
 
   auto *C = static_cast<double *>(c_buffer.ptr);
 
-  // Initialize output.
   if (M > 0 && N > 0) {
     std::fill(C, C + M * N, 0.0);
   }
@@ -92,6 +90,79 @@ py::array_t<double> matmul(const py::array &a, const py::array &b) {
   return output;
 }
 
+// Cache-blocked GEMM, currenlt only 2D array supported
+py::array_t<double> matmul_blocked(const py::array &a, const py::array &b,
+                                   py::ssize_t block_size) {
+  if (block_size <= 0) {
+    throw py::value_error("block_size must be positive");
+  }
+
+  // Validate inputs
+  auto validate_matrix = [](const py::array &matrix, const char *name) {
+    if (!matrix.dtype().is(py::dtype::of<double>())) {
+      throw py::type_error(std::string(name) + " must have dtype float64");
+    }
+
+    // TODO: implement support for higher dimensions
+    if (matrix.ndim() != 2) {
+      throw py::value_error(std::string(name) + " must be a 2D matrix");
+    }
+
+    if ((matrix.flags() & py::array::c_style) == 0) {
+      throw py::value_error(std::string(name) + " must be C-contiguous");
+    }
+  };
+
+  validate_matrix(a, "a");
+  validate_matrix(b, "b");
+
+  const py::ssize_t m = a.shape(0);
+  const py::ssize_t k = a.shape(1);
+  const py::ssize_t k_b = b.shape(0);
+  const py::ssize_t n = b.shape(1);
+
+  if (k != k_b) {
+    throw py::value_error("Incompatible matrix dimensions");
+  }
+
+  const auto *A = static_cast<const double *>(a.data());
+  const auto *B = static_cast<const double *>(b.data());
+
+  py::array_t<double> output({m, n});
+  double *C = output.mutable_data();
+
+  if (output.size() == 0) {
+    return output;
+  }
+
+  std::fill(C, C + output.size(), 0.0);
+
+  // Cache-blocked matrix multiplication.
+  for (py::ssize_t i0 = 0; i0 < m; i0 += block_size) {
+    const py::ssize_t i_end = i0 + std::min(block_size, m - i0);
+
+    for (py::ssize_t k0 = 0; k0 < k; k0 += block_size) {
+      const py::ssize_t k_end = k0 + std::min(block_size, k - k0);
+
+      for (py::ssize_t j0 = 0; j0 < n; j0 += block_size) {
+        const py::ssize_t j_end = j0 + std::min(block_size, n - j0);
+
+        for (py::ssize_t i = i0; i < i_end; ++i) {
+          for (py::ssize_t kk = k0; kk < k_end; ++kk) {
+            const double a_ik = A[i * k + kk];
+
+            for (py::ssize_t j = j0; j < j_end; ++j) {
+              C[i * n + j] += a_ik * B[kk * n + j];
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return output;
+}
+
 /*
  * Python module binding.
  */
@@ -101,4 +172,7 @@ PYBIND11_MODULE(_native, module) {
 
   module.def("matmul", &matmul, py::arg("a"), py::arg("b"),
              "Serial float64 matrix multiplication");
+
+  module.def("matmul_blocked", &matmul_blocked, py::arg("a"), py::arg("b"),
+             py::arg("block_size") = 32, "Cache-blocked matmul");
 }
