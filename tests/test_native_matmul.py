@@ -314,3 +314,62 @@ def test_blocked_matmul_rejects_invalid_block_size(block_size):
 
     with pytest.raises(ValueError, match="block_size must be positive"):
         native.matmul_blocked(a, b, block_size)
+
+
+# ===================================================
+# OPENMP BLOCKED MATMUL
+# ===================================================
+
+
+@pytest.mark.parametrize(
+    ("shape", "block_size", "num_threads"),
+    [
+        ((64, 64, 64), 32, 1),
+        ((128, 128, 128), 32, 2),
+        ((128, 128, 128), 32, 4),
+        ((257, 193, 129), 32, 2),
+        ((257, 193, 129), 64, 4),
+        ((511, 513, 509), 64, 2),
+    ],
+)
+def test_openmp_matmul_matches_numpy(
+    shape,
+    block_size,
+    num_threads,
+):
+    m, k, n = shape
+
+    rng = np.random.default_rng(2026)
+
+    a = rng.standard_normal((m, k))
+    b = rng.standard_normal((k, n))
+
+    expected = np.matmul(a, b)
+
+    actual = native.matmul_blocked_openmp(
+        a,
+        b,
+        block_size,
+        num_threads,
+    )
+
+    np.testing.assert_allclose(
+        actual,
+        expected,
+        rtol=1e-9,
+        atol=1e-9,
+    )
+
+
+@pytest.mark.parametrize("num_threads", [0, -1])
+def test_openmp_matmul_rejects_invalid_thread_count(num_threads):
+    a = np.ones((4, 4), dtype=np.float64)
+    b = np.ones((4, 4), dtype=np.float64)
+
+    with pytest.raises(ValueError, match="num_threads must be positive"):
+        native.matmul_blocked_openmp(
+            a,
+            b,
+            block_size=32,
+            num_threads=num_threads,
+        )

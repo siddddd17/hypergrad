@@ -163,6 +163,86 @@ py::array_t<double> matmul_blocked(const py::array &a, const py::array &b,
   return output;
 }
 
+void blocked_gemm_openmp_kernel(const double *A, const double *B, double *C,
+                                py::ssize_t m, py::ssize_t k, py::ssize_t n,
+                                py::ssize_t block_size, int num_threads) {
+#pragma omp parallel for schedule(static) num_threads(num_threads)
+  for (py::ssize_t i0 = 0; i0 < m; i0 += block_size) {
+
+    const py::ssize_t i_end = i0 + std::min(block_size, m - i0);
+
+    for (py::ssize_t k0 = 0; k0 < k; k0 += block_size) {
+
+      const py::ssize_t k_end = k0 + std::min(block_size, k - k0);
+
+      for (py::ssize_t j0 = 0; j0 < n; j0 += block_size) {
+
+        const py::ssize_t j_end = j0 + std::min(block_size, n - j0);
+
+        for (py::ssize_t i = i0; i < i_end; ++i) {
+
+          for (py::ssize_t kk = k0; kk < k_end; ++kk) {
+
+            const double a_ik = A[i * k + kk];
+
+            for (py::ssize_t j = j0; j < j_end; ++j) {
+
+              C[i * n + j] += a_ik * B[kk * n + j];
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+py::array_t<double> matmul_blocked_openmp(const py::array &a,
+                                          const py::array &b,
+                                          py::ssize_t block_size,
+                                          int num_threads) {
+  if (block_size <= 0) {
+    throw py::value_error("block_size must be positive");
+  }
+
+  if (num_threads <= 0) {
+    throw py::value_error("num_threads must be positive");
+  }
+
+  validate_matrix(a, "A");
+  validate_matrix(b, "B");
+
+  const py::ssize_t m = a.shape(0);
+  const py::ssize_t k = a.shape(1);
+  const py::ssize_t kb = b.shape(0);
+  const py::ssize_t n = b.shape(1);
+
+  if (k != kb) {
+    throw py::value_error("Incompatible matrix dimensions");
+  }
+
+  py::array_t<double> output({m, n});
+
+  if (output.size() == 0) {
+    return output;
+  }
+
+  const auto *A = static_cast<const double *>(a.data());
+  const auto *B = static_cast<const double *>(b.data());
+
+  double *C = output.mutable_data();
+
+  std::fill(C, C + output.size(), 0.0);
+
+  // Release the Python GIL while native threads execute.
+  {
+    py::gil_scoped_release release;
+
+    blocked_gemm_openmp_kernel(A, B, C, m, k, n, block_size, num_threads);
+  }
+
+  return output;
+}
+
 /*
  * Python module binding.
  */
@@ -175,4 +255,9 @@ PYBIND11_MODULE(_native, module) {
 
   module.def("matmul_blocked", &matmul_blocked, py::arg("a"), py::arg("b"),
              py::arg("block_size") = 32, "Cache-blocked matmul");
+
+  module.def("matmul_blocked_openmp", &matmul_blocked_openmp, py::arg("a"),
+             py::arg("b"), py::arg("block_size") = 64,
+             py::arg("num_threads") = 2,
+             "OpenMP parallel cache-blocked matrix multiplication");
 }

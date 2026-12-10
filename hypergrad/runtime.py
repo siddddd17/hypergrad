@@ -40,6 +40,20 @@ except ImportError as exc:
 else:
     _BACKENDS["cpp_blocked"] = CppBlockedBackend(block_size=64)
 
+# Optional openmp cache blocked backend registration
+
+_CPP_OPENMP_IMPORT_ERROR = None
+
+try:
+    from .backends.cpp_openmp_backend import CppOpenMPBackend
+except ImportError as exc:
+    _CPP_OPENMP_IMPORT_ERROR = exc
+else:
+    _BACKENDS["cpp_openmp"] = CppOpenMPBackend(
+        block_size=64,
+        num_threads=2,
+    )
+
 # --------------------------------------------------
 # ACTIVE BACKEND
 # --------------------------------------------------
@@ -99,6 +113,12 @@ def get_backend(name: Optional[str] = None) -> MatmulBackend:
             raise RuntimeError(
                 "C++ backned unavailableBuild the native extension first"
             ) from _CPP_BACKEND_IMPORT_ERROR
+
+        if name == "cpp_openmp" and _CPP_OPENMP_IMPORT_ERROR is not None:
+            raise RuntimeError(
+                "The cpp_openmp backend is unavailable. "
+                "Build the native extension with OpenMP support."
+            ) from _CPP_OPENMP_IMPORT_ERROR
 
         raise ValueError(
             f"Unknown backend '{backend_name}'. "
